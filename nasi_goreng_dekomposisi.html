@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Dekomposisi: Memasak Nasi Goreng — Susun Urutan</title>
+  <style>
+    :root{--size:680px;--slot-size:96px;--pool-thumb:72px}
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;margin:12px;background:#f7fafc;color:#0f172a}
+    h1{font-size:20px;text-align:center;margin-bottom:6px}
+    p.lead{text-align:center;margin-top:0;color:#334155}
+    .app{max-width:980px;margin:0 auto}
+
+    /* area lingkaran */
+    .circle-wrap{position:relative;width:100%;max-width:640px;margin:18px auto 8px;height:640px;display:flex;align-items:center;justify-content:center}
+    .circle{width:520px;height:520px;border-radius:50%;background:radial-gradient(circle at 50% 50%, #ffffff 0%, #fbfbfb 60%);box-shadow:0 6px 18px rgba(2,6,23,0.08);position:relative;display:flex;align-items:center;justify-content:center}
+    .center-label{position:absolute;text-align:center;pointer-events:none;color:#94a3b8}
+
+    /* slot watermark numbers */
+    .slot{position:absolute;width:var(--slot-size);height:var(--slot-size);border-radius:50%;display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:0 2px 6px rgba(2,6,23,0.06);background:transparent}
+    .slot .watermark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px;color:rgba(15,23,42,0.12);pointer-events:none}
+    .slot .placed{width:100%;height:100%;object-fit:cover;border-radius:50%;cursor:grab}
+
+    /* pool of images */
+    .pool{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:8px}
+    .thumb{width:var(--pool-thumb);height:var(--pool-thumb);border-radius:8px;overflow:hidden;display:inline-block;background:#fff;box-shadow:0 2px 6px rgba(2,6,23,0.06);touch-action:none}
+    .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+    .hidden{visibility:hidden}
+
+    /* buttons */
+    .controls{display:flex;gap:10px;justify-content:center;margin:12px 0}
+    button{padding:10px 16px;border-radius:10px;border:0;background:#0ea5a4;color:white;font-weight:600}
+    button.reset{background:#ef4444}
+
+    /* feedback */
+    .feedback{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;background:#111;color:#fff;padding:12px 18px;border-radius:10px;display:none}
+
+    /* responsive */
+    @media (max-width:640px){
+      :root{--size:360px;--slot-size:64px;--pool-thumb:56px}
+      .circle-wrap{height:420px}
+      .circle{width:320px;height:320px}
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>Dekomposisi: Membuat Nasi Goreng</h1>
+    <p class="lead">Seret gambar dari <strong>koleksi</strong> ke nomor di lingkaran (1 → 7). Nomor adalah watermark — akan hilang saat gambar ditempatkan. Cocok untuk Android & iOS.</p>
+
+    <div class="circle-wrap">
+      <div class="circle" id="circle">
+        <div class="center-label">Susun urutan langkah memasak</div>
+        <!-- 7 slots akan dibuat oleh JS -->
+      </div>
+    </div>
+
+    <div style="text-align:center"><strong>Koleksi gambar (seret ke lingkaran)</strong></div>
+    <div class="pool" id="pool"></div>
+
+    <div class="controls">
+      <button id="checkBtn">Hasil</button>
+      <button id="resetBtn" class="reset">Reset</button>
+    </div>
+
+    <div id="feedback" class="feedback"></div>
+    <div style="text-align:center;color:#64748b;font-size:13px;margin-top:8px">© Latihan interaktif - Nasi Goreng</div>
+  </div>
+
+  <script>
+    // Daftar gambar (user-provided)
+    const IMAGES = [
+      {src: 'https://hdptsr-hub.github.io/Coding/Bahan.jpg', name: 'Bahan.jpg'},
+      {src: 'https://hdptsr-hub.github.io/Coding/Bumbu.jpg', name: 'Bumbu.jpg'},
+      {src: 'https://hdptsr-hub.github.io/Coding/Minyak.jpg', name: 'Minyak.jpg'},
+      {src: 'https://hdptsr-hub.github.io/Coding/Nasi.jpg', name: 'Nasi.jpg'},
+      {src: 'https://hdptsr-hub.github.io/Coding/Siap.jpg', name: 'Siap.jpg'},
+      {src: 'https://hdptsr-hub.github.io/Coding/Telur.jpg', name: 'Telur.jpg'},
+      {src: 'https://hdptsr-hub.github.io/Coding/Tumis.jpg', name: 'Tumis.jpg'}
+    ];
+
+    // Jawaban benar sesuai permintaan
+    const ANSWER = ['Bahan.jpg','Minyak.jpg','Tumis.jpg','Telur.jpg','Nasi.jpg','Bumbu.jpg','Siap.jpg'];
+
+    const pool = document.getElementById('pool');
+    const circle = document.getElementById('circle');
+    const feedback = document.getElementById('feedback');
+
+    // Buat slot melingkar
+    const SLOTS = [];
+    const slotCount = 7;
+
+    function createSlots(){
+      const R = 200; // radius
+      const centerX = 260; // koordinat relatif container (sesuaikan)
+      const centerY = 260;
+      for(let i=0;i<slotCount;i++){
+        const angle = (i/slotCount) * Math.PI*2 - Math.PI/2; // mulai dari atas
+        const x = centerX + R * Math.cos(angle) - 48; // -half slot
+        const y = centerY + R * Math.sin(angle) - 48;
+        const slot = document.createElement('div');
+        slot.className='slot';
+        slot.style.left = x+'px';
+        slot.style.top = y+'px';
+        slot.dataset.index = i; // 0..6
+
+        const watermark = document.createElement('div');
+        watermark.className='watermark';
+        watermark.textContent = (i+1).toString();
+        slot.appendChild(watermark);
+
+        // container for placed image
+        const placed = document.createElement('img');
+        placed.className='placed hidden';
+        placed.draggable = false; // we'll use pointer events
+        slot.appendChild(placed);
+
+        circle.appendChild(slot);
+        SLOTS.push({slot,watermark,placed,filename:null,fromPoolId:null});
+
+        // allow drop detection by pointer events
+        slot.addEventListener('pointerenter', (e)=>{
+          slot.style.transform = 'scale(1.05)';
+        });
+        slot.addEventListener('pointerleave', (e)=>{
+          slot.style.transform = '';
+        });
+      }
+    }
+
+    // Randomize pool order
+    function shuffle(a){
+      for(let i=a.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [a[i],a[j]]=[a[j],a[i]];
+      }
+      return a;
+    }
+
+    function renderPool(){
+      pool.innerHTML='';
+      const shuffled = shuffle(IMAGES.slice());
+      shuffled.forEach((imgObj, idx)=>{
+        const thumb = document.createElement('div');
+        thumb.className='thumb';
+        thumb.dataset.id = 'pool-'+idx;
+        thumb.dataset.filename = imgObj.name;
+
+        const img = document.createElement('img');
+        img.src = imgObj.src;
+        img.alt = imgObj.name;
+        thumb.appendChild(img);
+        pool.appendChild(thumb);
+
+        // enable pointer drag
+        enableDrag(thumb, {type:'pool',src:imgObj.src,filename:imgObj.name, poolId:thumb.dataset.id});
+      });
+    }
+
+    // drag state
+    let dragging = null; // {el,sourceType,src,filename,poolId,originSlotIndex}
+
+    function enableDrag(element, info){
+      element.style.touchAction='none';
+      element.addEventListener('pointerdown', (ev)=>{
+        ev.preventDefault();
+        startDrag(ev, element, info);
+      });
+    }
+
+    function startDrag(ev, element, info){
+      // create ghost
+      const ghost = element.cloneNode(true);
+      ghost.style.position='fixed';
+      ghost.style.left = (ev.clientX - 40) + 'px';
+      ghost.style.top = (ev.clientY - 40) + 'px';
+      ghost.style.pointerEvents='none';
+      ghost.style.zIndex = 9999;
+      ghost.classList.add('dragging-ghost');
+      document.body.appendChild(ghost);
+
+      dragging = {ghost,element,info,startX:ev.clientX,startY:ev.clientY};
+
+      function moveHandler(e){
+        e.preventDefault();
+        dragging.ghost.style.left = (e.clientX - 40) + 'px';
+        dragging.ghost.style.top = (e.clientY - 40) + 'px';
+      }
+      function upHandler(e){
+        document.removeEventListener('pointermove', moveHandler);
+        document.removeEventListener('pointerup', upHandler);
+        finishDrag(e);
+      }
+
+      document.addEventListener('pointermove', moveHandler);
+      document.addEventListener('pointerup', upHandler);
+    }
+
+    function finishDrag(e){
+      if(!dragging) return;
+      const {ghost,element,info} = dragging;
+      document.body.removeChild(ghost);
+
+      // detect drop target
+      const dropTarget = document.elementFromPoint(e.clientX, e.clientY);
+      let slotEl = dropTarget;
+      while(slotEl && !slotEl.classList.contains('slot')){
+        slotEl = slotEl.parentElement;
+      }
+
+      if(slotEl){
+        const idx = Number(slotEl.dataset.index);
+        placeIntoSlot(idx, info, element);
+      } else {
+        // dropped outside: if it came from a slot, return to pool (restore)
+        if(info.type==='slot'){
+          // restore original pool element if exists
+          restorePoolImage(info.poolId);
+          clearSlot(info.originSlotIndex);
+        }
+      }
+
+      dragging = null;
+    }
+
+    function placeIntoSlot(idx, info, sourceEl){
+      const slotObj = SLOTS[idx];
+
+      // If slot already has an image, move it back to pool (restore)
+      if(slotObj.filename){
+        // restore previous pool image
+        if(slotObj.fromPoolId) restorePoolImage(slotObj.fromPoolId);
+        // clear slot
+        clearSlot(idx);
+      }
+
+      // If source was from pool
+      if(info.type === 'pool'){
+        // hide the pool thumb
+        const poolId = info.poolId;
+        const poolElem = [...pool.children].find(x=>x.dataset.id===poolId);
+        if(poolElem) poolElem.classList.add('hidden');
+
+        // set placed image
+        slotObj.placed.src = info.src;
+        slotObj.placed.classList.remove('hidden');
+        slotObj.filename = info.filename;
+        slotObj.fromPoolId = poolId;
+
+        // enable dragging from slot
+        enableDrag(slotObj.placed, {type:'slot',src:info.src,filename:info.filename,poolId:poolId,originSlotIndex:idx});
+
+        // hide original pool element if specified in requirement
+        // done above via class hidden
+      }
+
+      // If dragged from another slot (moving slot->slot)
+      if(info.type === 'slot'){
+        // clear origin slot
+        const origin = info.originSlotIndex;
+        const originObj = SLOTS[origin];
+        // transfer
+        slotObj.placed.src = info.src;
+        slotObj.placed.classList.remove('hidden');
+        slotObj.filename = info.filename;
+        slotObj.fromPoolId = info.poolId; // same pool id
+        // enable dragging from new slot
+        enableDrag(slotObj.placed, {type:'slot',src:info.src,filename:info.filename,poolId:info.poolId,originSlotIndex:idx});
+
+        // clear origin slot
+        originObj.placed.src='';
+        originObj.placed.classList.add('hidden');
+        originObj.filename = null;
+        originObj.fromPoolId = null;
+      }
+
+      // hide watermark
+      slotObj.watermark.style.opacity = slotObj.filename ? '0' : '1';
+    }
+
+    function clearSlot(idx){
+      const s = SLOTS[idx];
+      s.placed.src='';
+      s.placed.classList.add('hidden');
+      s.filename=null;
+      s.fromPoolId=null;
+      s.watermark.style.opacity = '1';
+    }
+
+    function restorePoolImage(poolId){
+      const poolElem = [...pool.children].find(x=>x.dataset.id===poolId);
+      if(poolElem) poolElem.classList.remove('hidden');
+    }
+
+    // Check result
+    function checkAnswer(){
+      const placed = SLOTS.map(s=>s.filename);
+      // If any empty slot -> wrong
+      if(placed.includes(null)){
+        showFeedback('Maaf, jawaban anda salah. Ulangi lagi', false);
+        return;
+      }
+      const ok = placed.every((v,i)=>v===ANSWER[i]);
+      if(ok) showFeedback('Hebat, jawaban anda benar', true);
+      else showFeedback('Maaf, jawaban anda salah. Ulangi lagi', false);
+    }
+
+    function showFeedback(text, success){
+      feedback.textContent = text;
+      feedback.style.background = success ? '#059669' : '#ef4444';
+      feedback.style.display='block';
+      setTimeout(()=>feedback.style.display='none',2500);
+    }
+
+    function resetAll(){
+      // clear slots
+      SLOTS.forEach((s,i)=>{
+        clearSlot(i);
+      });
+      // unhide all pool images
+      [...pool.children].forEach(c=>c.classList.remove('hidden'));
+      // reshuffle pool order
+      renderPool();
+    }
+
+    // init
+    createSlots();
+    renderPool();
+
+    document.getElementById('checkBtn').addEventListener('click', checkAnswer);
+    document.getElementById('resetBtn').addEventListener('click', ()=>{resetAll();});
+
+    // Accessibility: allow tap on a pool thumbnail to cycle it into first empty slot
+    pool.addEventListener('click',(e)=>{
+      const thumb = e.target.closest('.thumb');
+      if(!thumb) return;
+      const firstEmpty = SLOTS.findIndex(s=>!s.filename);
+      if(firstEmpty===-1) return;
+      const img = thumb.querySelector('img');
+      if(thumb.classList.contains('hidden')) return;
+      placeIntoSlot(firstEmpty,{type:'pool',src:img.src,filename:thumb.dataset.filename,poolId:thumb.dataset.id},thumb);
+    });
+
+    // Note: mobile friendly because we use pointer events; works for touch and mouse.
+  </script>
+</body>
+</html>
